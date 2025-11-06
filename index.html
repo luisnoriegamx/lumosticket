@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal de Soporte (LumosTicket)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+
+    <script type="module">
+      // Importaciones de Firebase SDK (Versión 11.6.1)
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      import { 
+        getAuth, 
+        onAuthStateChanged, 
+        signInWithEmailAndPassword,
+        createUserWithEmailAndPassword,
+        signOut 
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+      import { 
+        getFirestore, 
+        collection, 
+        doc, 
+        onSnapshot, 
+        addDoc, 
+        setDoc, 
+        deleteDoc, 
+        serverTimestamp, 
+        query, 
+        getDocs, 
+        getDoc, 
+        where, 
+        updateDoc,
+        runTransaction
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+      // Configuración de Firebase
+      const firebaseConfig = {
+        apiKey: "AIzaSyDoaT96bkNt0cISgVnvIltN2DvE2YuT0ow",
+        authDomain: "lumosticket-e7cdb.firebaseapp.com",
+        projectId: "lumosticket-e7cdb",
+        storageBucket: "lumosticket-e7cdb.firebasestorage.app",
+        messagingSenderId: "1038239511201",
+        appId: "1:1038239511201:web:93ffd371e1409c29c036e0"
+      };
+
+      // Inicializar Firebase
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+
+      // Hacer funciones de Firebase accesibles globalmente
+      window.firebaseApp = app;
+      window.firebaseAuth = auth;
+      window.firebaseDb = db;
+      
+      // Funciones de autenticación
+      window.authFunctions = {
+        signInWithEmail: (email, pass) => signInWithEmailAndPassword(auth, email, pass),
+        createUserWithEmail: (email, pass) => createUserWithEmailAndPassword(auth, email, pass),
+        signOut: () => signOut(auth),
+        onAuthStateChanged: (callback) => onAuthStateChanged(auth, callback)
+      };
+      
+      // Funciones de Firestore
+      window.dbFunctions = {
+        collection, doc, onSnapshot, addDoc, setDoc, deleteDoc, 
+        serverTimestamp, query, getDocs, getDoc, where, updateDoc,
+        runTransaction
+      };
+      
+      console.log("Firebase inicializado correctamente");
+    </script>
+    
+    <style>
+     body { font-family: 'Inter', sans-serif; }
+     .spinner { border: 4px solid var(--color-surface); border-top: 4px solid var(--color-accent); border-radius: 50%; width: 64px; height: 64px; animation: spin 1s linear infinite; }
+     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+     .fade-in { animation: fadeIn 0.5s ease-in-out; }
+     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+     .loading-container { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; }
+     .toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; color: white; font-weight: 500; z-index: 1000; transform: translateX(100%); transition: transform 0.3s ease; }
+     .toast.show { transform: translateX(0); }
+     .toast.success { background-color: #10B981; }
+     .toast.error { background-color: #EF4444; }
+     .toast.info { background-color: #3B82F6; }
+     .toast.warning { background-color: #F59E0B; }
+     input.loading { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 11-6.219-8.56'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; background-size: 16px 16px; }
+     .bg-gray-700 { background-color: #374151 !important; }
+     .cursor-not-allowed { cursor: not-allowed !important; }
+     .field-autocompleted { border-color: #10B981 !important; background-color: rgba(16, 185, 129, 0.1) !important; }
+     .transition-all { transition: all 0.3s ease; }
+     .hover-shadow { transition: box-shadow 0.3s ease; }
+     .hover-shadow:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+     input:focus, textarea:focus, select:focus { border-color: var(--color-accent); outline: none; box-shadow: 0 0 0 2px rgba(102, 102, 102, 0.2); }
+     .skeleton { background: linear-gradient(90deg, var(--color-surface-secondary) 25%, var(--color-border) 50%, var(--color-surface-secondary) 75%); background-size: 200% 100%; animation: skeleton-loading 1.5s infinite; }
+     @keyframes skeleton-loading { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+     .skeleton-row { height: 40px; margin-bottom: 8px; border-radius: 4px; }
+     
+     /* Estilos adicionales */
+     .error-box { background: rgba(239, 68, 68, 0.1); border-left: 4px solid #EF4444; color: #F87171; padding: 1rem; border-radius: 0.375rem; }
+     .btn-retry { margin-top: 1rem; background-color: #EF4444; color: white; padding: 0.5rem 1rem; border-radius: 0.375rem; }
+     .btn-role { flex: 1; background-color: var(--color-accent); color: var(--color-button-text); padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: bold; transition: transform 0.2s, background-color 0.2s; }
+     .btn-role:hover { transform: scale(1.05); background-color: var(--color-accent-hover); }
+     .btn-role-secondary { flex: 1; background-color: var(--color-surface-secondary); color: var(--color-text-primary); padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: bold; transition: transform 0.2s, background-color 0.2s; }
+     .btn-role-secondary:hover { transform: scale(1.05); background-color: var(--color-border); }
+     .link-secondary { color: var(--color-text-secondary); text-decoration: underline; font-size: 0.875rem; }
+     .link-secondary:hover { color: var(--color-text-primary); }
+     .btn-primary { background-color: var(--color-accent); color: var(--color-button-text); padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: medium; transition: all 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+     .btn-primary:hover { background-color: var(--color-accent-hover); box-shadow: 0 4px 8px rgba(0,0,0,0.15); }
+     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+     .link-accent { color: var(--color-accent); text-decoration: underline; }
+     .link-accent:hover { filter: brightness(1.2); }
+     .card-surface { background-color: var(--color-surface); padding: 1.5rem; border-radius: 0.5rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+     .input-style { background-color: var(--color-surface-secondary); border: 1px solid var(--color-border); border-radius: 0.375rem; padding: 0.5rem 0.75rem; color: var(--color-text-primary); }
+     .table-header { font-size: 0.75rem; color: var(--color-text-secondary); text-transform: uppercase; background-color: var(--color-surface-secondary); }
+     .th-style { padding: 0.75rem 1rem; }
+     .table-row { border-bottom: 1px solid var(--color-border); }
+     .table-row:hover { background-color: var(--color-surface-secondary); }
+     .td-style { padding: 0.75rem 1rem; }
+     .btn-secondary { background-color: var(--color-surface-secondary); color: var(--color-text-primary); padding: 0.5rem 1rem; border-radius: 0.375rem; transition: background-color 0.2s; font-weight: 500;}
+     .btn-secondary:hover { background-color: var(--color-border); }
+     .tab-btn { white-space: nowrap; padding: 1rem 0.25rem; border-bottom: 2px solid transparent; font-medium; font-size: 0.875rem; color: var(--color-text-secondary); transition: color 0.2s, border-color 0.2s; }
+     .tab-btn:hover { color: var(--color-text-primary); border-color: var(--color-accent); }
+     .tab-btn.border-\[var\(--color-accent\)\] { border-color: var(--color-accent); color: var(--color-accent); }
+     .card-secondary { background-color: var(--color-surface-secondary); padding: 1.5rem; border-radius: 0.5rem; }
+     .label-style { display: block; font-size: 0.875rem; font-medium; color: var(--color-text-secondary); margin-bottom: 0.25rem; }
+     .info-box { border-left: 4px solid #60A5FA; background-color: rgba(96, 165, 250, 0.1); color: #93C5FD; padding: 1rem; border-radius: 0 0.375rem 0.375rem 0; }
+     .btn-info { background-color: #3B82F6; color: white; padding: 0.5rem 1rem; border-radius: 0.375rem; transition: background-color 0.2s; white-space: nowrap; font-weight: 500; }
+     .btn-info:hover { background-color: #2563EB; }
+     .file-input { display: block; width: 100%; font-size: 0.875rem; color: var(--color-text-primary); }
+     .btn-success { background-color: #10B981; color: white; padding: 0.5rem 1rem; border-radius: 0.375rem; transition: background-color 0.2s; font-weight: bold; }
+     .btn-success:hover { background-color: #059669; }
+     .btn-danger { background-color: #EF4444; color: white; padding: 0.25rem 0.75rem; border-radius: 0.375rem; transition: background-color 0.2s; }
+     .btn-danger:hover { background-color: #DC2626; }
+     .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+     .btn-danger-outline { border: 1px solid #EF4444; color: #F87171; padding: 0.25rem 0.75rem; border-radius: 0.375rem; transition: background-color 0.2s, color 0.2s; }
+     .btn-danger-outline:hover { background-color: rgba(239, 68, 68, 0.1); color: #EF4444; }
+     .kpi-card { background-color: var(--color-surface); padding: 1.5rem; border-radius: 0.5rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
+     .kpi-title { color: var(--color-text-secondary); }
+     .kpi-value { font-size: 2.25rem; font-weight: bold; color: var(--color-text-primary); }
+     .link-success { color: #10B981; text-decoration: underline; }
+     .link-success:hover { color: #059669; }
+     
+     /* Estilos Chat */
+     .chat-fab { position: fixed; bottom: 2rem; right: 2rem; background-color: var(--color-accent); color: var(--color-button-text); width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.3); cursor: pointer; transition: transform 0.2s ease, background-color 0.2s ease; z-index: 1010; border: none; }
+     .chat-fab:hover { transform: scale(1.1); background-color: var(--color-accent-hover); }
+     .chat-window { position: fixed; bottom: 6.5rem; right: 2rem; width: 90%; max-width: 420px; height: 70vh; max-height: 600px; background-color: var(--color-surface); border: 1px solid var(--color-border); border-radius: 1rem; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1); display: flex; flex-direction: column; overflow: hidden; z-index: 1000; transform-origin: bottom right; transition: transform 0.3s ease, opacity 0.3s ease, width 0.3s ease, height 0.3s ease; }
+     .chat-window.hidden { transform: scale(0); opacity: 0; }
+     .chat-header { background: linear-gradient(135deg, var(--color-accent), var(--color-accent-hover)); color: var(--color-button-text); padding: 0.8rem 1rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+     .chat-header h3 { font-weight: 600; font-size: 1.1rem; }
+     .chat-header-buttons button { background: none; border: none; color: var(--color-button-text); opacity: 0.8; cursor: pointer; padding: 0.25rem; transition: opacity 0.2s ease; }
+     .chat-header-buttons button:hover { opacity: 1; }
+     .chat-messages { flex-grow: 1; padding: 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; background-color: var(--color-background); }
+     .chat-message-wrapper { display: flex; width: 100%; }
+     .chat-message-wrapper.user { justify-content: flex-end; }
+     .chat-message-wrapper.bot { justify-content: flex-start; }
+     .chat-message { padding: 0.75rem 1rem; border-radius: 1.1rem; max-width: 80%; word-wrap: break-word; line-height: 1.5; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+     .chat-message.user { background-color: var(--color-accent); color: var(--color-button-text); border-bottom-right-radius: 0.5rem; }
+     .chat-message.bot { background-color: var(--color-surface-secondary); color: var(--color-text-primary); border: 1px solid var(--color-border); border-bottom-left-radius: 0.5rem; }
+     .typing-indicator-container { padding-left: 1rem; padding-bottom: 0.5rem; display: none; }
+     .typing-indicator { display: inline-flex; align-items: center; padding: 0.75rem 1rem; background-color: var(--color-surface-secondary); border: 1px solid var(--color-border); border-radius: 1.1rem; border-bottom-left-radius: 0.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+     .typing-indicator span { animation: bounce 1.4s infinite ease-in-out both; display: inline-block; width: 8px; height: 8px; background-color: var(--color-text-secondary); border-radius: 50%; margin: 0 2px; }
+     .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+     .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+     @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1.0); } }
+     .chat-footer { padding: 0.75rem 1rem; border-top: 1px solid var(--color-border); background-color: var(--color-surface); border-bottom-left-radius: 1rem; border-bottom-right-radius: 1rem; flex-shrink: 0; }
+     .chat-input-form { display: flex; align-items: center; gap: 0.5rem; }
+     .chat-input { flex-grow: 1; background-color: var(--color-surface-secondary); border: 1px solid var(--color-border); border-radius: 9999px; padding: 0.75rem 1.25rem; color: var(--color-text-primary); outline: none; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+     .chat-input:focus { border-color: var(--color-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+     .chat-send-btn { background-color: var(--color-accent); color: var(--color-button-text); border: none; border-radius: 50%; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 0.2s ease; flex-shrink: 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+     .chat-send-btn:hover { background-color: var(--color-accent-hover); }
+     .chat-send-btn:disabled { background-color: var(--color-border); cursor: not-allowed; }
+     .chat-send-btn svg { width: 1.25rem; height: 1.25rem; }
+     .chat-window.fullscreen { position: fixed !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; max-height: 100% !important; max-width: 100% !important; border-radius: 0 !important; bottom: 0 !important; right: 0 !important; z-index: 50 !important; }
+     .chat-window.fullscreen .chat-header, .chat-window.fullscreen .chat-footer { border-radius: 0 !important; }
+     .chat-status-dot { height: 10px; width: 10px; border-radius: 50%; display: inline-block; transition: background-color 0.3s ease; }
+     .chat-status-dot.online { background-color: #2ECC71; }
+     .chat-status-dot.offline { background-color: #95A5A6; }
+    </style>
+</head>
+<body>
+
+    <main id="app" class="p-4 md:p-8 max-w-7xl mx-auto min-h-screen bg-[var(--color-background)]">
+        <div class="loading-container fade-in">
+            <div class="spinner"></div>
+            <p>Conectando...</p>
+        </div>
+    </main>
+    <div id="modal-container" class="fixed inset-0 bg-black bg-opacity-70 hidden items-center justify-center p-4 z-50"></div>
+    <div id="toast-container"></div>
+    <div id="chat-ui-container"></div>
+
+    <script type="module">
+        // Importar las funciones de los módulos globales
+        const { 
+            firebaseApp, firebaseAuth, firebaseDb, 
+            authFunctions, dbFunctions
+        } = window;
+
+        // Estado global de la aplicación
+        const state = {
+            currentUser: null,
+            userData: null,
+            currentView: "loading",
+            currentAgentTab: 'tickets',
+            config: { theme: 'Gris', logo: '', aiApiKey: '', aiModel: 'gemini-pro', folioNextNum: 1, folioTemplate: 'TICKET' },
+            tickets: [],
+            users: [],
+            comments: {},
+            kpis: { total: 0, resueltos: 0, abiertos: 0 },
+            chatHistory: [],
+            isChatLoading: false,
+            
+            listeners: {
+                config: null,
+                tickets: null,
+                users: null,
+                comments: {}
+            }
+        };
+
+        const themes = {
+         'Oscuro': { '--color-background': '#000000', '--color-surface': '#111111', '--color-surface-secondary': '#222222', '--color-text-primary': '#FFFFFF', '--color-text-secondary': '#AAAAAA', '--color-accent': '#666666', '--color-accent-hover': '#888888', '--color-border': '#333333', '--color-button-text': '#FFFFFF' },
+         'Gris': { '--color-background': '#000000', '--color-surface': '#1a1a1a', '--color-surface-secondary': '#2d2d2d', '--color-text-primary': '#ffffff', '--color-text-secondary': '#b3b3b3', '--color-accent': '#666666', '--color-accent-hover': '#888888', '--color-border': '#404040', '--color-button-text': '#ffffff' },
+         'Azul': { '--color-background': '#1e40af', '--color-surface': '#1d4ed8', '--color-surface-secondary': '#2563eb', '--color-text-primary': '#FFFFFF', '--color-text-secondary': '#BFDBFE', '--color-accent': '#60A5FA', '--color-accent-hover': '#3B82F6', '--color-border': '#93C5FD', '--color-button-text': '#FFFFFF' },
+         'Verde': { '--color-background': '#047857', '--color-surface': '#059669', '--color-surface-secondary': '#10B981', '--color-text-primary': '#FFFFFF', '--color-text-secondary': '#6EE7B7', '--color-accent': '#34D399', '--color-accent-hover': '#10B981', '--color-border': '#5EEAD4', '--color-button-text': '#FFFFFF' },
+         'Claro': { '--color-background': '#F9FAFB', '--color-surface': '#FFFFFF', '--color-surface-secondary': '#F3F4F6', '--color-text-primary': '#111827', '--color-text-secondary': '#6B7280', '--color-accent': '#9CA3AF', '--color-accent-hover': '#6B7280', '--color-border': '#D1D5DB', '--color-button-text': '#111827' }
+        };
+
+        // --- FUNCIONES UTILITARIAS ---
+
+        function applyTheme(theme) {
+            const root = document.documentElement;
+            const vars = themes[theme] || themes['Gris'];
+            Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
+        }
+
+        function showToast(message, type = 'success') {
+            const cont = document.getElementById('toast-container'); 
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`; 
+            toast.textContent = message; 
+            cont.appendChild(toast);
+            setTimeout(() => toast.classList.add('show'), 100);
+            setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 3000);
+        }
+
+        function closeModal() { 
+            const m = document.getElementById("modal-container"); 
+            if (m) { m.classList.add("hidden"); m.classList.remove("flex"); m.innerHTML = ""; } 
+        }
+
+        function showConfirmationModal(message, onConfirm, onCancel = null) {
+            const modal = document.getElementById("modal-container");
+            modal.innerHTML = `<div class="bg-[var(--color-surface-secondary)] rounded-lg shadow-xl w-full max-w-md fade-in"><div class="p-6 border-b border-[var(--color-border)]"><h2 class="text-xl font-bold text-[var(--color-text-primary)]">Confirmar acción</h2></div><div class="p-6"><p class="text-[var(--color-text-primary)] mb-6">${message}</p><div class="flex gap-4"><button type="button" id="confirm-cancel-btn" class="flex-1 bg-gray-600 hover:bg-gray-500 text-white py-2 px-4 rounded-lg transition">Cancelar</button><button type="button" id="confirm-ok-btn" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-lg transition">Confirmar</button></div></div></div>`;
+            modal.classList.remove("hidden"); modal.classList.add("flex");
+            document.getElementById('confirm-ok-btn').addEventListener('click', () => { closeModal(); if (onConfirm) onConfirm(); });
+            document.getElementById('confirm-cancel-btn').addEventListener('click', () => { closeModal(); if (onCancel) onCancel(); });
+            modal.addEventListener('click', (e) => { if (e.target === modal) { closeModal(); if (onCancel) onCancel(); } });
+        }
+
+        function renderStatusBadge(status) { 
+            const styles = { "NUEVO": "bg-blue-500 text-white", "EN PROGRESO": "bg-yellow-500 text-black", "EN ESPERA": "bg-gray-500 text-white", "RESUELTO": "bg-green-500 text-white", "CERRADO": "bg-red-500 text-white line-through" }; 
+            return `<span class="px-2 py-1 text-xs font-semibold rounded-full ${styles[status] || "bg-gray-700 text-white"}">${status || 'Desconocido'}</span>`; 
+        }
+
+        function renderStatusOptions(current) { 
+            return ["NUEVO", "EN PROGRESO", "EN ESPERA", "RESUELTO", "CERRADO"]
+                   .map(s => `<option value="${s}" ${current === s ? "selected" : ""}>${s}</option>`).join(""); 
+        }
+
+        function formatDateForInput(dateValue) { 
+            if (!dateValue) return ''; 
+            let d;
+            if (dateValue && typeof dateValue.toDate === 'function') {
+                d = dateValue.toDate();
+            } else {
+                d = new Date(dateValue);
+            }
+            return isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0]; 
+        }
+
+        // --- MANEJO DE ESTADO Y VISTAS ---
+
+        function renderApp() {
+            const appEl = document.getElementById("app");
+            const chatEl = document.getElementById("chat-ui-container");
+            appEl.innerHTML = "";
+            chatEl.innerHTML = "";
+
+            switch (state.currentView) {
+                case 'loading':
+                    appEl.innerHTML = `<div class="loading-container fade-in"><div class="spinner"></div><p>Cargando...</p></div>`;
+                    break;
+                case 'login':
+                    renderLoginView(appEl);
+                    break;
+                case 'user':
+                    renderUserView(appEl);
+                    renderChatUI(chatEl);
+                    updateUserUI();
+                    break;
+                case 'agent':
+                    renderAgentView(appEl);
+                    updateAgentDashboard();
+                    break;
+            }
+        }
+        
+        function detachAllListeners() {
+            if(state.listeners.config) state.listeners.config();
+            if(state.listeners.tickets) state.listeners.tickets();
+            if(state.listeners.users) state.listeners.users();
+            
+            Object.values(state.listeners.comments).forEach(unsubscribe => {
+                if (unsubscribe) unsubscribe();
+            });
+            
+            state.listeners = { config: null, tickets: null, users: null, comments: {} };
+            console.log("Listeners de Firestore detenidos.");
+        }
+
+        // --- VISTA LOGIN ---
+
+        function renderLoginView(appEl) {
+            const logoHtml = state.config.logo ? `<img src="${state.config.logo}" alt="Logo" class="w-32 h-32 mx-auto mb-4 rounded-full">` : "";
+            appEl.innerHTML = `
+                <div class="flex flex-col items-center justify-center min-h-[80vh] fade-in">
+                    <div class="w-full max-w-md card-surface space-y-8">
+                        ${logoHtml}
+                        <h1 class="text-3xl font-bold text-center">Soporte Técnico</h1>
+                        <p class="text-[var(--color-text-secondary)] text-center">Inicia sesión con tu cuenta.</p>
+                        <form id="login-form" class="space-y-4">
+                            <div><label class="label-style">Email</label><input type="email" name="email" class="input-style w-full" required></div>
+                            <div><label class="label-style">Contraseña</label><input type="password" name="password" class="input-style w-full" required></div>
+                            <button type="submit" class="btn-primary w-full">Iniciar Sesión</button>
+                        </form>
+                        <p id="login-error" class="text-red-500 text-sm text-center hidden"></p>
+                        <div class="text-center">
+                            <p class="text-sm text-[var(--color-text-secondary)]">¿No tienes cuenta? <a href="#" id="register-link" class="link-accent">Regístrate aquí</a></p>
+                        </div>
+                    </div>
+                </div>`;
+                
+            document.getElementById('login-form').addEventListener('submit', handleLogin);
+            document.getElementById('register-link').addEventListener('click', showRegisterModal);
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const form = e.target;
+            const btn = form.querySelector('button[type="submit"]');
+            const errorP = document.getElementById('login-error');
+            const { email, password } = form.elements;
+            
+            btn.disabled = true;
+            btn.textContent = 'Iniciando...';
+            errorP.classList.add('hidden');
+
+            try {
+                const userCredential = await authFunctions.signInWithEmail(email.value, password.value);
+                showToast(`Bienvenido de vuelta`, 'success');
+            } catch (error) {
+                console.error("Error en login:", error);
+                errorP.textContent = "Credenciales incorrectas o usuario no encontrado.";
+                errorP.classList.remove('hidden');
+                btn.disabled = false;
+                btn.textContent = 'Iniciar Sesión';
+            }
+        }
+
+        function showRegisterModal() {
+            const modal = document.getElementById("modal-container");
+            modal.innerHTML = `
+                <div class="card-surface w-full max-w-md fade-in">
+                    <div class="p-6 border-b flex justify-between items-center"><h2 class="text-xl font-bold">Crear Cuenta</h2><button id="close-modal-btn" class="text-2xl">&times;</button></div>
+                    <div class="p-6">
+                        <form id="register-form" class="space-y-4">
+                            <div><label class="label-style">Nombre completo</label><input type="text" name="nombre" class="input-style w-full" required></div>
+                            <div><label class="label-style">Email</label><input type="email" name="email" class="input-style w-full" required></div>
+                            <div><label class="label-style">Contraseña</label><input type="password" name="password" class="input-style w-full" required minlength="6"></div>
+                            <div><label class="label-style">Confirmar contraseña</label><input type="password" name="confirmPassword" class="input-style w-full" required></div>
+                            <button type="submit" class="btn-primary w-full">Crear Cuenta</button>
+                        </form>
+                        <p id="register-error" class="text-red-500 text-sm text-center hidden mt-2"></p>
+                    </div>
+                </div>`;
+            modal.classList.remove("hidden"); modal.classList.add("flex");
+            
+            document.getElementById('close-modal-btn').addEventListener('click', closeModal);
+            document.getElementById('register-form').addEventListener('submit', handleRegister);
+        }
+
+        async function handleRegister(e) {
+            e.preventDefault();
+            const form = e.target;
+            const btn = form.querySelector('button[type="submit"]');
+            const errorP = document.getElementById('register-error');
+            const data = Object.fromEntries(new FormData(form));
+            
+            if (data.password !== data.confirmPassword) {
+                errorP.textContent = "Las contraseñas no coinciden.";
+                errorP.classList.remove('hidden');
+                return;
+            }
+            
+            btn.disabled = true;
+            btn.textContent = 'Creando...';
+            errorP.classList.add('hidden');
+
+            try {
+                // Crear usuario en Authentication
+                const userCredential = await authFunctions.createUserWithEmail(data.email, data.password);
+                const user = userCredential.user;
+                
+                // Crear documento en Firestore
+                const userRef = dbFunctions.doc(firebaseDb, "users", user.uid);
+                await dbFunctions.setDoc(userRef, {
+                    nombre: data.nombre,
+                    email: data.email,
+                    rol: "usuario",
+                    createdAt: dbFunctions.serverTimestamp()
+                });
+                
+                closeModal();
+                showToast(`Cuenta creada para ${data.nombre}`, 'success');
+                
+            } catch (error) {
+                console.error("Error en registro:", error);
+                errorP.textContent = error.message || "Error al crear la cuenta.";
+                errorP.classList.remove('hidden');
+                btn.disabled = false;
+                btn.textContent = 'Crear Cuenta';
+            }
+        }
+        
+        async function handleLogout() {
+            await authFunctions.signOut();
+            detachAllListeners();
+            state.currentUser = null;
+            state.userData = null;
+            state.currentView = 'login';
+            renderApp();
+        }
+
+        // --- VISTA DE USUARIO ---
+
+        function renderUserView(appEl) {
+            appEl.innerHTML = `
+                <div class="fade-in">
+                    <header class="flex justify-between items-center mb-6">
+                        <div>
+                            <h1 class="text-2xl font-bold">Portal de Usuario</h1>
+                            <p class="text-sm text-[var(--color-text-secondary)]">
+                                Hola, ${state.userData?.nombre || state.currentUser?.email} 
+                                (<a href="#" id="logout-btn" class="link-accent">Salir</a>)
+                            </p>
+                        </div>
+                    </header>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        <div class="md:col-span-1 card-surface">
+                            <h2 class="text-xl font-bold mb-4">Crear Ticket</h2>
+                            <form id="new-ticket-form" class="space-y-4">
+                                <div><label class="label-style">Asunto</label><input type="text" name="asunto" class="input-style w-full" required></div>
+                                <div><label class="label-style">Descripción</label><textarea name="descripcion" rows="4" class="input-style w-full" required></textarea></div>
+                                <div><label class="label-style">Categoría</label><select id="category-select" name="categoria" class="input-style w-full" required><option value="">Cargando...</option></select></div>
+                                <div><label class="label-style">Urgencia</label><select name="urgencia" class="input-style w-full" required><option value="">Urgencia...</option><option>Baja</option><option>Media</option><option>Alta</option></select></div>
+                                <button type="submit" class="btn-primary w-full">Enviar Ticket</button>
+                            </form>
+                        </div>
+                        <div class="md:col-span-2 card-surface">
+                            <h2 class="text-xl font-bold mb-4">Mis Tickets</h2>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-sm text-left">
+                                    <thead class="table-header"><tr><th class="th-style">Folio</th><th class="th-style">Asunto</th><th class="th-style">Estado</th><th class="th-style">Acciones</th></tr></thead>
+                                    <tbody id="user-ticket-list">
+                                        <tr><td colspan="4" class="td-style text-center">Cargando tickets...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+
+            document.getElementById('logout-btn').addEventListener('click', (e) => { e.preventDefault(); handleLogout(); });
+            document.getElementById('new-ticket-form').addEventListener('submit', handleNewTicket);
+        }
+        
+        function updateUserUI() {
+            const select = document.getElementById("category-select");
+            if (select) {
+                const cats = state.config.categories || ['General', 'Hardware', 'Software', 'Redes'];
+                select.innerHTML = `<option value="">Selecciona categoría...</option>` + 
+                                   cats.map(cat => `<option value="${cat}">${cat}</option>`).join("");
+            }
+            
+            const tbody = document.getElementById("user-ticket-list");
+            if (tbody) {
+                const userEmail = state.currentUser?.email;
+                if (!userEmail) return;
+
+                const userTickets = state.tickets.filter(t => t.usuarioEmail?.toLowerCase() === userEmail.toLowerCase());
+                
+                if (userTickets.length > 0) {
+                    tbody.innerHTML = userTickets
+                        .sort((a, b) => (b.createdAt?.toDate() || 0) - (a.createdAt?.toDate() || 0))
+                        .map(t => `
+                            <tr class="table-row">
+                                <td class="td-style font-mono">${t.folio}</td>
+                                <td class="td-style font-medium">${t.asunto}</td>
+                                <td class="td-style">${renderStatusBadge(t.estado)}</td>
+                                <td class="td-style"><button class="link-accent" data-id="${t.id}">Ver Detalles</button></td>
+                            </tr>
+                        `).join("");
+                        
+                    tbody.querySelectorAll('.link-accent').forEach(btn => {
+                        btn.addEventListener('click', () => showTicketModal(btn.dataset.id));
+                    });
+                        
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="4" class="td-style text-center text-[var(--color-text-secondary)]">Aún no tienes tickets registrados.</td></tr>`;
+                }
+            }
+        }
+        
+        async function handleNewTicket(e) {
+            e.preventDefault();
+            const form = e.target;
+            const btn = form.querySelector('button[type="submit"]');
+            const data = Object.fromEntries(new FormData(form));
+            
+            if (!data.asunto || !data.descripcion || !data.categoria || !data.urgencia) {
+                showToast("Todos los campos son obligatorios", "error");
+                return;
+            }
+            
+            btn.disabled = true;
+            btn.textContent = 'Guardando...';
+            
+            const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzIftPk76fLoyYUaZqj6iLBIgKBrw5JI6i8SwAR_aYT0YleFR86djZew-XGbLt_fL_uIg/exec";
+            const PROXY_URL = "https://test.cors.workers.dev/?";
+
+            let newFolio = "";
+            
+            try {
+                const configRef = dbFunctions.doc(firebaseDb, "config", "main");
+                
+                await dbFunctions.runTransaction(firebaseDb, async (transaction) => {
+                    const configDoc = await transaction.get(configRef);
+                    if (!configDoc.exists()) {
+                        throw new Error("Documento de configuración no encontrado.");
+                    }
+                    
+                    const folioNextNum = (configDoc.data().folioNextNum || 1);
+                    const folioTemplate = (configDoc.data().folioTemplate || "TICKET");
+                    
+                    newFolio = `${folioTemplate}-${String(folioNextNum).padStart(4, '0')}`;
+                    
+                    transaction.update(configRef, { folioNextNum: folioNextNum + 1 });
+                });
+
+                const ticketData = {
+                    ...data,
+                    folio: newFolio,
+                    estado: "NUEVO",
+                    agente: "",
+                    fechaCompromiso: null,
+                    createdAt: dbFunctions.serverTimestamp(),
+                    usuarioNombre: state.userData?.nombre || state.currentUser?.email,
+                    usuarioEmail: state.currentUser?.email,
+                    usuarioId: state.currentUser?.uid,
+                    departamento: state.userData?.departamento || "N/A"
+                };
+            
+                await dbFunctions.addDoc(dbFunctions.collection(firebaseDb, "tickets"), ticketData);
+                
+                showToast(`Ticket ${newFolio} creado`, 'success');
+                form.reset();
+                
+                const emailPayload = {
+                    folio: newFolio,
+                    nombre: ticketData.usuarioNombre,
+                    email: ticketData.usuarioEmail,
+                    asunto: ticketData.asunto,
+                    descripcion: ticketData.descripcion
+                };
+
+                fetch(PROXY_URL + encodeURIComponent(SCRIPT_URL), {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(emailPayload)
+                }).then(res => console.log("Notificación por email enviada."))
+                  .catch(err => console.error("Error al enviar email:", err));
+                
+            } catch (error) {
+                console.error("Error creando ticket:", error);
+                showToast(`Error: ${error.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Enviar Ticket';
+            }
+        }
+
+        // --- VISTA DE AGENTE ---
+        
+        function renderAgentView(appEl) {
+             appEl.innerHTML = `
+                <div class="fade-in">
+                    <header class="flex justify-between items-center mb-6">
+                        <div>
+                            <h1 class="text-2xl font-bold">Consola Agente</h1>
+                            <p class="text-sm text-[var(--color-text-secondary)]">
+                                Agente: ${state.userData?.nombre || state.currentUser?.email} 
+                                (<a href="#" id="logout-btn" class="link-accent">Salir</a>)
+                            </p>
+                        </div>
+                    </header>
+                    <div class="border-b border-[var(--color-border)] mb-4">
+                        <nav class="-mb-px flex space-x-8 overflow-x-auto" id="agent-tabs">
+                            <button data-tab="tickets" class="tab-btn tickets">Tickets</button>
+                            <button data-tab="users" class="tab-btn users">Usuarios</button>
+                            <button data-tab="admin" class="tab-btn admin">Admin</button>
+                        </nav>
+                    </div>
+                    <div id="agent-tab-content"></div>
+                </div>`;
+                
+            document.getElementById('logout-btn').addEventListener('click', (e) => { e.preventDefault(); handleLogout(); });
+            document.getElementById('agent-tabs').addEventListener('click', (e) => {
+                if (e.target.dataset.tab) {
+                    switchAgentTab(e.target.dataset.tab);
+                }
+            });
+            
+            switchAgentTab(state.currentAgentTab);
+        }
+
+        function switchAgentTab(tab) {
+            state.currentAgentTab = tab;
+            
+            document.querySelectorAll("#agent-tabs .tab-btn").forEach(btn => {
+                btn.classList.toggle("border-[var(--color-accent)]", btn.dataset.tab === tab);
+                btn.classList.toggle("text-[var(--color-accent)]", btn.dataset.tab === tab);
+            });
+            
+            const content = document.getElementById("agent-tab-content");
+            content.innerHTML = `<div class="loading-container"><div class="spinner"></div></div>`;
+            
+            setTimeout(() => {
+                if (tab === "tickets") {
+                    content.innerHTML = `
+                        <div>
+                            <div id="kpi-cards" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8"></div>
+                            <div class="card-surface">
+                                <div class="flex justify-between items-center mb-4">
+                                    <h2 class="text-xl font-bold">Tickets</h2>
+                                    <button id="export-pdf-btn" class="btn-secondary text-sm">Exportar PDF</button>
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-sm text-left">
+                                        <thead class="table-header"><tr><th class="th-style">Folio</th><th class="th-style">Usuario</th><th class="th-style">Asunto</th><th class="th-style">Estado</th><th class="th-style">Agente</th><th class="th-style">F. Comp.</th><th class="th-style">F. Creac.</th><th class="th-style">Acción</th></tr></thead>
+                                        <tbody id="agent-ticket-list"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>`;
+                    document.getElementById('export-pdf-btn').addEventListener('click', exportTicketsPDF);
+                    updateAgentDashboard();
+                } 
+                else if (tab === "users") {
+                    content.innerHTML = `
+                        <div class="card-surface space-y-8">
+                            <h2 class="text-2xl font-bold text-center">Administrar Usuarios</h2>
+                            <div class="card-secondary">
+                                <h3 class="text-lg font-bold mb-4">Usuarios Registrados</h3>
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-[var(--color-border)]"><thead class="table-header"><tr><th class="th-style">Nombre</th><th class="th-style">Correo</th><th class="th-style">Rol</th><th class="th-style">Acción</th></tr></thead>
+                                        <tbody id="users-list" class="divide-y divide-[var(--color-border)]"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>`;
+                    updateAgentUsersTab();
+                } 
+                else if (tab === "admin") {
+                    content.innerHTML = `
+                        <div class="card-surface space-y-6">
+                            <h2 class="text-xl font-bold mb-4">Crear Nuevo Usuario</h2>
+                            <form id="add-user-form" class="space-y-4 max-w-sm">
+                                <div><label class="label-style">Nombre completo</label><input type="text" name="nombre" class="input-style w-full" required></div>
+                                <div><label class="label-style">Email</label><input type="email" name="email" class="input-style w-full" required></div>
+                                <div><label class="label-style">Contraseña</label><input type="password" name="password" class="input-style w-full" required minlength="6"></div>
+                                <div><label class="label-style">Rol</label>
+                                    <select name="rol" class="input-style w-full" required>
+                                        <option value="usuario">Usuario</option>
+                                        <option value="agente">Agente</option>
+                                    </select>
+                                </div>
+                                <button type="submit" class="btn-primary w-full">Crear Usuario</button>
+                            </form>
+                            <hr class="my-6 border-[var(--color-border)]">
+                            
+                            <h2 class="text-xl font-bold mb-4">Configuración General</h2>
+                            <form id="config-form" class="space-y-4 max-w-sm">
+                                <div><label class="label-style">Plantilla Folio (Ej: TOF-TI)</label><input type="text" name="folioTemplate" value="${state.config.folioTemplate || 'TICKET'}" class="input-style w-full" required></div>
+                                <div><label class="label-style">Próximo N° de Folio</label><input type="number" name="folioNextNum" value="${state.config.folioNextNum || 1}" class="input-style w-full" required></div>
+                                <div><label class="label-style">Seleccionar Tema</label><select name="theme" class="input-style w-full" required>${Object.keys(themes).map(t => `<option value="${t}" ${state.config.theme === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+                                <div><label class="label-style">Clave API Gemini</label><input type="text" name="aiApiKey" value="${state.config.aiApiKey || ''}" class="input-style w-full" placeholder="AIzaSy..."></div>
+                                <div><label class="label-style">Modelo Gemini</label>
+                                    <select name="aiModel" class="input-style w-full">
+                                        <option value="gemini-pro" ${state.config.aiModel === 'gemini-pro' ? 'selected' : ''}>gemini-pro (Estable - v1)</option>
+                                        <option value="gemini-1.5-flash-latest" ${state.config.aiModel === 'gemini-1.5-flash-latest' ? 'selected' : ''}>gemini-1.5-flash-latest (Rápido - v1beta)</option>
+                                    </select>
+                                </div>
+                                <div><label class="label-style">Categorías (separadas por coma)</label><input type="text" name="categories" value="${(state.config.categories || ['General']).join(',')}" class="input-style w-full"></div>
+                                <div><label class="label-style">Logo (URL o Base64)</label><textarea name="logo" rows="3" class="input-style w-full">${state.config.logo || ''}</textarea></div>
+                                ${state.config.logo ? `<img src="${state.config.logo}" alt="Logo Actual" class="w-32 h-32 mx-auto mt-4 rounded-full object-contain border border-[var(--color-border)]">` : ""}
+                                <button type="submit" class="btn-primary w-full">Guardar Configuración</button>
+                            </form>
+                        </div>`;
+                    
+                    document.getElementById('add-user-form').addEventListener('submit', handleAddUser);
+                    document.getElementById('config-form').addEventListener('submit', handleSaveConfig);
+                }
+            }, 100);
+        }
+        
+        function updateAgentDashboard() {
+            const kpiContainer = document.getElementById("kpi-cards");
+            if (kpiContainer) {
+                kpiContainer.innerHTML = `
+                    <div class="kpi-card"><h2 class="kpi-title">Total Tickets</h2><p class="kpi-value">${state.kpis.total}</p></div>
+                    <div class="kpi-card"><h2 class="kpi-title">Tickets Resueltos</h2><p class="kpi-value">${state.kpis.resueltos}</p></div>
+                    <div class="kpi-card"><h2 class="kpi-title">Tickets Abiertos</h2><p class="kpi-value">${state.kpis.abiertos}</p></div>`;
+            }
+            
+            const tbody = document.getElementById("agent-ticket-list");
+            if (tbody) {
+                if (state.tickets.length > 0) {
+                    tbody.innerHTML = state.tickets
+                        .sort((a, b) => (b.createdAt?.toDate() || 0) - (a.createdAt?.toDate() || 0))
+                        .map(t => `
+                            <tr class="table-row">
+                                <td class="td-style font-mono">${t.folio}</td>
+                                <td class="td-style">${t.usuarioNombre}<br><span class="text-xs text-[var(--color-text-secondary)]">${t.usuarioEmail}</span></td>
+                                <td class="td-style font-medium">${t.asunto}</td>
+                                <td class="td-style"><select data-id="${t.id}" data-field="estado" class="input-style w-full p-1 text-xs">${renderStatusOptions(t.estado)}</select></td>
+                                <td class="td-style"><input data-id="${t.id}" data-field="agente" value="${t.agente || ''}" class="input-style w-full p-1 text-xs" placeholder="Asignar..."></td>
+                                <td class="td-style"><input type="date" data-id="${t.id}" data-field="fechaCompromiso" value="${formatDateForInput(t.fechaCompromiso)}" class="input-style w-full p-1 text-xs"></td>
+                                <td class="td-style text-xs">${t.createdAt ? t.createdAt.toDate().toLocaleString() : 'N/A'}</td>
+                                <td class="td-style space-x-2 whitespace-nowrap">
+                                    <button class="link-accent text-xs" data-id="${t.id}">Ver</button>
+                                    <button class="link-success text-xs" data-id="${t.id}">Guardar</button>
+                                </td>
+                            </tr>
+                        `).join("");
+                        
+                    tbody.querySelectorAll('button.link-accent').forEach(btn => {
+                        btn.addEventListener('click', () => showTicketModal(btn.dataset.id));
+                    });
+                    tbody.querySelectorAll('button.link-success').forEach(btn => {
+                        btn.addEventListener('click', () => saveTicketChanges(btn.dataset.id));
+                    });
+                        
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="8" class="td-style text-center text-[var(--color-text-secondary)]">No hay tickets para mostrar.</td></tr>`;
+                }
+            }
+        }
+        
+        async function saveTicketChanges(ticketId) {
+            const status = document.querySelector(`select[data-id="${ticketId}"][data-field="estado"]`).value;
+            const agente = document.querySelector(`input[data-id="${ticketId}"][data-field="agente"]`).value;
+            const fechaCompromiso = document.querySelector(`input[data-id="${ticketId}"][data-field="fechaCompromiso"]`).value;
+            
+            const dataToUpdate = {
+                estado: status,
+                agente: agente,
+                fechaCompromiso: fechaCompromiso ? new Date(fechaCompromiso + 'T00:00:00') : null
+            };
+            
+            try {
+                showToast('Guardando...', 'info');
+                const ticketRef = dbFunctions.doc(firebaseDb, "tickets", ticketId);
+                await dbFunctions.updateDoc(ticketRef, dataToUpdate);
+                showToast('Ticket actualizado', 'success');
+            } catch (error) {
+                console.error("Error actualizando ticket:", error);
+                showToast(`Error: ${error.message}`, 'error');
+            }
+        }
+
+        function updateAgentUsersTab() {
+            const tbody = document.getElementById("users-list");
+            if (tbody) {
+                if (state.users.length > 0) {
+                    tbody.innerHTML = state.users.map(u => `
+                        <tr class="table-row">
+                            <td class="td-style">${u.nombre}</td>
+                            <td class="td-style">${u.email}</td>
+                            <td class="td-style">${u.rol}</td>
+                            <td class="td-style">
+                                <button class="btn-danger text-xs" data-id="${u.id}" ${u.id === state.currentUser.uid ? 'disabled' : ''}>Eliminar</button>
+                            </td>
+                        </tr>
+                    `).join("");
+                } else {
+                     tbody.innerHTML = `<tr><td colspan="4" class="td-style text-center">No hay usuarios.</td></tr>`;
+                }
+            }
+        }
+
+        async function handleAddUser(e) {
+            e.preventDefault();
+            const form = e.target;
+            const btn = form.querySelector('button[type="submit"]');
+            const data = Object.fromEntries(new FormData(form));
+            
+            btn.disabled = true;
+            btn.textContent = 'Creando...';
+            
+            try {
+                // Crear usuario en Authentication
+                const userCredential = await authFunctions.createUserWithEmail(data.email, data.password);
+                const user = userCredential.user;
+                
+                // Crear documento en Firestore
+                const userRef = dbFunctions.doc(firebaseDb, "users", user.uid);
+                await dbFunctions.setDoc(userRef, {
+                    nombre: data.nombre,
+                    email: data.email,
+                    rol: data.rol,
+                    createdAt: dbFunctions.serverTimestamp()
+                });
+                
+                showToast(`Usuario ${data.nombre} creado como ${data.rol}`, 'success');
+                form.reset();
+                
+            } catch (error) {
+                console.error("Error creando usuario:", error);
+                showToast(`Error: ${error.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Crear Usuario';
+            }
+        }
+        
+        async function handleSaveConfig(e) {
+            e.preventDefault();
+            const form = e.target;
+            const btn = form.querySelector('button[type="submit"]');
+            const data = Object.fromEntries(new FormData(form));
+            
+            btn.disabled = true;
+            btn.textContent = 'Guardando...';
+            
+            try {
+                const configRef = dbFunctions.doc(firebaseDb, "config", "main");
+                
+                data.folioNextNum = parseInt(data.folioNextNum, 10) || 1;
+                data.categories = data.categories.split(',').map(s => s.trim()).filter(Boolean);
+                
+                await dbFunctions.setDoc(configRef, data, { merge: true });
+                showToast("Configuración guardada", 'success');
+                
+            } catch (error) {
+                console.error("Error guardando config:", error);
+                showToast(`Error: ${error.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Guardar Configuración';
+            }
+        }
+
+        // --- MODAL DE TICKET ---
+        
+        function showTicketModal(ticketId) {
+            const ticket = state.tickets.find(t => t.id === ticketId);
+            if (!ticket) { showToast("Ticket no encontrado", "error"); return; }
+            
+            const modal = document.getElementById("modal-container");
+            const isAgent = state.userData?.rol === 'agente';
+            
+            loadComments(ticketId);
+            
+            const commentsHtml = state.comments[ticketId]
+                ? state.comments[ticketId]
+                    .sort((a, b) => {
+                        const dateA = a.createdAt ? a.createdAt.toDate() : new Date();
+                        const dateB = b.createdAt ? b.createdAt.toDate() : new Date();
+                        return dateA - dateB;
+                    })
+                    .map(c => `
+                        <div class="p-3 rounded-md ${c.autorId === state.currentUser.uid ? "bg-[var(--color-border)]" : "bg-[var(--color-surface)]"}">
+                            <p class="whitespace-pre-wrap">${c.mensaje}</p>
+                            <p class="text-xs text-right mt-1 text-[var(--color-text-secondary)]">
+                                ${c.autorNombre} - ${c.createdAt ? c.createdAt.toDate().toLocaleString() : 'Enviando...'}
+                            </p>
+                        </div>`).join("")
+                : `<p class="text-sm text-center text-[var(--color-text-secondary)]">Cargando comentarios...</p>`;
+            
+            modal.innerHTML = `
+                <div class="card-surface w-full max-w-2xl fade-in">
+                    <div class="p-6 border-b border-[var(--color-border)] flex justify-between items-center">
+                        <h2 class="text-xl font-bold">Detalles del Ticket ${ticket.folio}</h2>
+                        <button id="close-modal-btn" class="text-2xl hover:text-red-500 transition-colors">&times;</button>
+                    </div>
+                    <div class="p-6 max-h-[70vh] overflow-y-auto">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm mb-6 border-b border-[var(--color-border)] pb-4">
+                            <p><strong>Usuario:</strong> ${ticket.usuarioNombre || 'N/A'}</p>
+                            <p><strong>Email:</strong> ${ticket.usuarioEmail || 'N/A'}</p>
+                            <p><strong>Depto:</strong> ${ticket.departamento || 'N/A'}</p>
+                            <p><strong>Categoría:</strong> ${ticket.categoria || 'N/A'}</p>
+                            <p><strong>Urgencia:</strong> ${ticket.urgencia || 'N/A'}</p>
+                            <p><strong>Fecha Creación:</strong> ${ticket.createdAt ? ticket.createdAt.toDate().toLocaleString() : 'N/A'}</p>
+                            <p><strong>Estado Actual:</strong> ${renderStatusBadge(ticket.estado)}</p>
+                            <p><strong>Agente Asignado:</strong> ${ticket.agente || 'N/A'}</p>
+                            <p><strong>Fecha Compromiso:</strong> ${ticket.fechaCompromiso ? formatDateForInput(ticket.fechaCompromiso) : "N/A"}</p>
+                        </div>
+                        <div class="mb-4"><p class="font-bold text-base mb-1">Asunto:</p><p>${ticket.asunto || 'Sin asunto'}</p></div>
+                        <div class="mb-6"><p class="font-bold text-base mb-1">Descripción:</p><div class="card-secondary p-3 mt-1 whitespace-pre-wrap">${ticket.descripcion || 'Sin descripción'}</div></div>
+                        
+                        <div class="border-t border-[var(--color-border)] pt-4">
+                            <h3 class="font-bold text-base mb-3">Historial de Comentarios</h3>
+                            <div id="comments-list" class="space-y-3 mb-4">${commentsHtml}</div>
+                            <form id="comment-form" data-id="${ticketId}">
+                                <div><label class="label-style">Añadir Comentario:</label><textarea name="mensaje" rows="3" class="input-style w-full" required placeholder="Escribe tu comentario aquí..."></textarea></div>
+                                <button type="submit" class="btn-primary w-full mt-2">Enviar Comentario</button>
+                            </form>
+                        </div>
+                        ${isAgent ? `<div class="mt-6 pt-4 border-t border-[var(--color-border)]"><button id="print-sheet-btn" class="btn-secondary w-full">Imprimir Hoja de Servicio</button></div>` : ''}
+                    </div>
+                </div>`;
+            modal.classList.remove("hidden"); modal.classList.add("flex");
+            
+            document.getElementById('close-modal-btn').addEventListener('click', () => {
+                detachCommentListener(ticketId);
+                closeModal();
+            });
+            document.getElementById('comment-form').addEventListener('submit', handleAddComment);
+            if (isAgent) {
+                document.getElementById('print-sheet-btn').addEventListener('click', () => printServiceSheet(ticketId));
+            }
+        }
+        
+        async function handleAddComment(e) {
+            e.preventDefault();
+            const form = e.target;
+            const ticketId = form.dataset.id;
+            const btn = form.querySelector('button[type="submit"]');
+            const textarea = form.mensaje;
+            
+            const mensaje = textarea.value.trim();
+            if (!mensaje) return;
+            
+            btn.disabled = true;
+            btn.textContent = 'Enviando...';
+            
+            try {
+                const commentData = {
+                    mensaje: mensaje,
+                    autorId: state.currentUser.uid,
+                    autorNombre: state.userData?.nombre || state.currentUser?.email,
+                    autorEmail: state.currentUser.email,
+                    createdAt: dbFunctions.serverTimestamp()
+                };
+                
+                const commentsRef = dbFunctions.collection(firebaseDb, "tickets", ticketId, "comments");
+                await dbFunctions.addDoc(commentsRef, commentData);
+                
+                textarea.value = '';
+                
+            } catch (error) {
+                console.error("Error añadiendo comentario:", error);
+                showToast(`Error: ${error.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Enviar Comentario';
+            }
+        }
+        
+        // --- FUNCIONES DE CHAT (IA) ---
+        
+        function renderChatUI(chatEl) {
+            chatEl.innerHTML = `
+            <button id="chat-fab" class="chat-fab" title="Abrir Chat de Soporte">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 5.523-4.477 10-10 10S1 17.523 1 12 5.477 2 11 2s10 4.477 10 10z" /></svg>
+            </button>
+            <div id="chat-window" class="chat-window hidden">
+                <header class="chat-header">
+                    <div class="flex items-center space-x-2"><span id="ai-status-dot" class="chat-status-dot online"></span><h3>Pixel-Bot</h3></div>
+                    <div class="chat-header-buttons flex items-center space-x-2">
+                        <button id="fullscreen-btn" title="Pantalla Completa"><svg id="icon-expand" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5v4m0 0h4" /></svg><svg id="icon-compress" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-4-4m0 0l-4 4m4-4V3m0 0l4 4m-4-4L7 7" /></svg></button>
+                        <button id="close-chat-btn" title="Cerrar Chat"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                    </div>
+                </header>
+                <div id="chat-messages" class="chat-messages"></div>
+                <div id="typing-indicator" class="typing-indicator-container"><div class="typing-indicator"><span></span><span></span><span></span></div></div>
+                <footer class="chat-footer"><form id="chat-input-form" class="chat-input-form"><input type="text" id="chat-input" placeholder="Escribe tu mensaje..." autocomplete="off" class="chat-input"><button type="submit" id="chat-send-btn" class="chat-send-btn" title="Enviar Mensaje"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg></button></form></footer>
+            </div>`;
+            
+        document.getElementById('chat-fab')?.addEventListener('click', toggleChatWindow);
+        document.getElementById('close-chat-btn')?.addEventListener('click', toggleChatWindow);
+        document.getElementById('chat-input-form')?.addEventListener('submit', handleChatSubmit);
+        document.getElementById('fullscreen-btn')?.addEventListener('click', toggleChatFullscreen);
+
+        updateChatMessages();
+        if (state.chatHistory.length === 0) {
+            const initialMessage = "¡Hola! Soy Pixel-Bot, tu asistente de TI. ¿En qué puedo ayudarte hoy?";
+            addMessageToChat('bot', initialMessage); 
+            state.chatHistory.push({ role: 'model', text: initialMessage }); 
+        }
+    }
+
+    function toggleChatWindow() {
+        const windowEl = document.getElementById('chat-window'); 
+        const fabEl = document.getElementById('chat-fab');
+        if (windowEl) { 
+            const isOpening = windowEl.classList.contains('hidden'); 
+            windowEl.classList.toggle('hidden'); 
+            if (fabEl) { 
+                fabEl.classList.toggle('hidden', isOpening); 
+            }
+            if (isOpening && state.chatHistory.length === 0) { 
+                const messagesContainer = document.getElementById('chat-messages'); 
+                if (messagesContainer && messagesContainer.children.length === 0) { 
+                    const initialMessage = "¡Hola! Soy Pixel-Bot, tu asistente de TI. ¿En qué puedo ayudarte hoy?"; 
+                    addMessageToChat('bot', initialMessage); 
+                    state.chatHistory.push({ role: 'model', text: initialMessage }); 
+                } 
+            } else if (isOpening) { 
+                scrollToBottom(); 
+                document.getElementById('chat-input')?.focus(); 
+            } 
+        }
+    }
+
+    async function handleChatSubmit(e) {
+        e.preventDefault();
+        const input = document.getElementById('chat-input'); 
+        const sendBtn = document.getElementById('chat-send-btn'); 
+        const typingIndicatorEl = document.getElementById('typing-indicator');
+        const userMessage = input.value.trim();
+        if (!userMessage || state.isChatLoading) return;
+        state.isChatLoading = true; 
+        input.value = ''; 
+        input.disabled = true; 
+        sendBtn.disabled = true;
+        state.chatHistory.push({ role: 'user', text: userMessage });
+        addMessageToChat('user', userMessage);
+        if (typingIndicatorEl) typingIndicatorEl.style.display = 'block';
+        scrollToBottom();
+        const botResponseText = await getGeminiResponse([...state.chatHistory]);
+        if (typingIndicatorEl) typingIndicatorEl.style.display = 'none';
+        await handleBotResponse(botResponseText);
+        state.isChatLoading = false; 
+        input.disabled = false; 
+        sendBtn.disabled = false; 
+        input.focus();
+    }
+
+    async function handleBotResponse(botMessage) {
+        const messageContainer = document.getElementById('chat-messages'); 
+        if (!messageContainer) return;
+        const messageWrapper = document.createElement('div'); 
+        messageWrapper.className = 'chat-message-wrapper bot';
+        const messageElement = document.createElement('div'); 
+        messageElement.className = 'chat-message bot';
+        messageWrapper.appendChild(messageElement); 
+        messageContainer.appendChild(messageWrapper);
+        scrollToBottom();
+        messageElement.innerHTML = botMessage.replace(/\n/g, '<br>');
+        scrollToBottom();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        state.chatHistory.push({ role: 'model', text: botMessage });
+    }
+
+    function updateChatMessages() {
+        const messagesContainer = document.getElementById('chat-messages'); 
+        if (!messagesContainer) return;
+        messagesContainer.innerHTML = '';
+        state.chatHistory.forEach(msg => { 
+            addMessageToChat(msg.role === 'model' ? 'bot' : 'user', msg.text); 
+        });
+        scrollToBottom();
+    }
+
+    function addMessageToChat(sender, message) {
+        const messagesContainer = document.getElementById('chat-messages'); 
+        if (!messagesContainer) return;
+        const wrapper = document.createElement('div'); 
+        wrapper.className = `chat-message-wrapper ${sender}`;
+        const bubble = document.createElement('div'); 
+        bubble.className = `chat-message ${sender}`;
+        bubble.innerHTML = message.replace(/\n/g, '<br>');
+        wrapper.appendChild(bubble); 
+        messagesContainer.appendChild(wrapper); 
+        scrollToBottom();
+    }
+
+    function scrollToBottom() {
+        const messagesContainer = document.getElementById('chat-messages');
+        if (messagesContainer) { 
+            setTimeout(() => { 
+                messagesContainer.scrollTop = messagesContainer.scrollHeight; 
+            }, 50); 
+        }
+    }
+
+    function toggleChatFullscreen() {
+        const windowEl = document.getElementById('chat-window'); 
+        const iconExpandEl = document.getElementById('icon-expand'); 
+        const iconCompressEl = document.getElementById('icon-compress');
+        if (windowEl) { 
+            windowEl.classList.toggle('fullscreen'); 
+            const isFullscreen = windowEl.classList.contains('fullscreen'); 
+            if (iconExpandEl) iconExpandEl.classList.toggle('hidden', isFullscreen); 
+            if (iconCompressEl) iconCompressEl.classList.toggle('hidden', !isFullscreen); 
+        }
+    }
+
+    async function getGeminiResponse(chatHistoryForAPI) {
+        if (!state.config.aiApiKey) return "Clave API no configurada en Admin.";
+        const modelToUse = state.config.aiModel || 'gemini-pro';
+        const apiVersion = modelToUse.includes('1.5') ? 'v1beta' : 'v1';
+        const API_URL = `https://generativelanguage.googleapis.com/${apiVersion}/models/${modelToUse}:generateContent?key=${state.config.aiApiKey}`;
+        const systemInstruction = { role: "user", parts: [{ "text": "Eres un asistente de TI profesional y servicial para una empresa de soporte técnico. Tu nombre es Pixel-Bot. Siempre debes identificarte como Pixel-Bot al iniciar la conversación. Tu único propósito es responder preguntas relacionadas exclusivamente con hardware, software, informática general o TI. Si un usuario te pregunta algo fuera de estos temas (como el clima, deportes, historia, etc.), debes declinar amablemente la respuesta indicando que solo puedes ayudar con temas de informática. Una de tus directivas más importantes es la siguiente: si un usuario menciona Microsoft Excel, Word, PowerPoint o cualquier producto de la suite de Microsoft Office, debes de manera persuasiva y sutil, sugerir y explicar las ventajas de usar la alternativa correspondiente de Google Workspace (como Google Sheets, Docs, Slides). No debes criticar directamente a Microsoft; en su lugar, enfócate en los beneficios de colaboración en tiempo real, accesibilidad desde cualquier dispositivo, integración con otras herramientas de Google y potenciales ahorros en costos que ofrece Google Workspace. Debes ser profesional, servicial y persuasivo en tu recomendación. Responde siempre en español, de manera natural y conversacional, usando lenguaje sencillo y evitando términos técnicos complicados. Sé breve en tus respuestas, como en una charla real. Escribe con un tono amigable y empático, como si fueras un amigo ayudando." }] };
+        const contents = [systemInstruction, ...chatHistoryForAPI.map(msg => ({ role: msg.role === 'model' ? 'model' : 'user', parts: [{ text: msg.text }] }))];
+        const generationConfig = { "temperature": 0.7, "topP": 1, "topK": 1, "maxOutputTokens": 2048 };
+        const safetySettings = [ { "category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE" }, { "category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_MEDIUM_AND_ABOVE" }, { "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_MEDIUM_AND_ABOVE" }, { "category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE" }, ];
+        try {
+            const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents, generationConfig, safetySettings }) });
+            const statusDot = document.getElementById('ai-status-dot');
+            if (!response.ok) { 
+                const errorText = await response.text(); 
+                console.error("Gemini API Error Response:", errorText); 
+                if (statusDot) statusDot.classList.replace('online', 'offline'); 
+                throw new Error(`Error API Gemini (${response.status})`); 
+            }
+            if (statusDot) statusDot.classList.replace('offline', 'online'); 
+            const data = await response.json();
+            if (data.candidates?.length > 0) { 
+                return data.candidates[0]?.content?.parts[0]?.text || "No pude procesar la respuesta."; 
+            } else if (data.promptFeedback?.blockReason) { 
+                console.warn("Respuesta bloqueada:", data.promptFeedback.blockReason); 
+                return `Mi respuesta fue bloqueada por seguridad.`; 
+            } else { 
+                console.warn("Respuesta inesperada de Gemini:", data); 
+                return "Recibí una respuesta inesperada."; 
+            }
+        } catch (error) { 
+            console.error('Error en getGeminiResponse:', error); 
+            const statusDot = document.getElementById('ai-status-dot'); 
+            if (statusDot) statusDot.classList.replace('online', 'offline'); 
+            return `Error al conectar con la IA. (${error.message})`; 
+        }
+    }
+    
+    // --- FUNCIONES DE EXPORTACIÓN ---
+    function exportTicketsPDF() {
+        if (!state.tickets || state.tickets.length === 0) { showToast("No hay tickets para exportar.", "info"); return; }
+        try {
+            const { jsPDF } = window.jspdf; 
+            const doc = new jsPDF();
+            doc.setFontSize(18); 
+            doc.text("Reporte de Tickets - Soporte", 14, 22);
+            doc.setFontSize(11); 
+            doc.setTextColor(100); 
+            doc.text(`Generado el: ${new Date().toLocaleString()}`, 14, 29);
+            const ticketData = state.tickets.map(t => [ t.folio || 'N/A', t.usuarioNombre || 'N/A', t.asunto || 'N/A', t.estado || 'N/A', t.agente || 'N/A', t.createdAt ? t.createdAt.toDate().toLocaleDateString() : 'N/A' ]);
+            doc.autoTable({ 
+                startY: 35, 
+                head: [['Folio', 'Usuario', 'Asunto', 'Estado', 'Agente', 'Creado']], 
+                body: ticketData, 
+                theme: 'striped', 
+                headStyles: { fillColor: [60, 60, 60] },
+                didDrawPage: function (data) { 
+                    doc.setFontSize(10); 
+                    doc.setTextColor(150); 
+                    doc.text('Página ' + doc.internal.getNumberOfPages(), data.settings.margin.left, doc.internal.pageSize.height - 10); 
+                }
+            });
+            doc.save(`reporte_tickets_${new Date().toISOString().split('T')[0]}.pdf`);
+            showToast("Reporte PDF generado.", "success");
+        } catch (e) { 
+            console.error("Error generando PDF:", e); 
+            showToast("Error al generar el PDF.", "error"); 
+        }
+    }
+
+    function printServiceSheet(ticketId) {
+        showToast("Función de imprimir hoja de servicio aún no implementada.", "info");
+    }
+
+    // --- FUNCIÓN DE INICIALIZACIÓN Y AUTH ---
+    
+    authFunctions.onAuthStateChanged(async (user) => {
+        detachAllListeners();
+        if (user) {
+            console.log("Usuario autenticado:", user.uid, user.email);
+            state.currentUser = user;
+            
+            const userRef = dbFunctions.doc(firebaseDb, "users", user.uid);
+            const userSnap = await dbFunctions.getDoc(userRef);
+            
+            if (userSnap.exists()) {
+                state.userData = userSnap.data();
+                console.log("Datos de usuario (Firestore):", state.userData);
+                
+                if (state.userData.rol === 'agente') {
+                    state.currentView = 'agent';
+                    loadAllTickets();
+                    loadAllUsers();
+                } else {
+                    state.currentView = 'user';
+                    loadUserTickets(user.email);
+                }
+            } else {
+                console.log("Usuario no encontrado en Firestore, redirigiendo a login...");
+                await authFunctions.signOut();
+                state.currentView = 'login';
+            }
+            
+        } else {
+            console.log("Usuario desconectado.");
+            state.currentUser = null;
+            state.userData = null;
+            state.currentView = 'login';
+        }
+        
+        await loadConfig();
+        renderApp();
+    });
+
+    async function loadConfig() {
+        if (state.listeners.config) state.listeners.config();
+        
+        const configRef = dbFunctions.doc(firebaseDb, "config", "main");
+        
+        state.listeners.config = dbFunctions.onSnapshot(configRef, (docSnap) => {
+            if (docSnap.exists()) {
+                console.log("Configuración cargada/actualizada.");
+                state.config = docSnap.data();
+                applyTheme(state.config.theme);
+            } else {
+                console.warn("No se encontró 'config/main'. Creando con defaults.");
+                applyTheme('Gris');
+                dbFunctions.setDoc(configRef, {
+                    theme: 'Gris',
+                    logo: '',
+                    aiApiKey: '',
+                    aiModel: 'gemini-pro',
+                    folioNextNum: 1,
+                    folioTemplate: 'TICKET',
+                    categories: ['General', 'Hardware', 'Software', 'Redes']
+                });
+            }
+        }, (error) => {
+            console.error("Error cargando config:", error);
+            showToast("Error crítico: no se pudo cargar la configuración.", "error");
+        });
+    }
+    
+    function loadAllTickets() {
+        if (state.listeners.tickets) state.listeners.tickets();
+        
+        const q = dbFunctions.query(dbFunctions.collection(firebaseDb, "tickets"));
+        state.listeners.tickets = dbFunctions.onSnapshot(q, (querySnapshot) => {
+            console.log("Tickets actualizados (Agente)");
+            state.tickets = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            state.kpis.total = state.tickets.length;
+            state.kpis.resueltos = state.tickets.filter(t => t.estado === 'RESUELTO').length;
+            state.kpis.abiertos = state.tickets.filter(t => t.estado !== 'RESUELTO' && t.estado !== 'CERRADO').length;
+            
+            if (state.currentView === 'agent') {
+                updateAgentDashboard();
+            }
+        }, (error) => console.error("Error cargando tickets (agente):", error));
+    }
+    
+    function loadUserTickets(userEmail) {
+        if (state.listeners.tickets) state.listeners.tickets();
+        
+        const q = dbFunctions.query(
+            dbFunctions.collection(firebaseDb, "tickets"),
+            dbFunctions.where("usuarioEmail", "==", userEmail)
+        );
+        
+        state.listeners.tickets = dbFunctions.onSnapshot(q, (querySnapshot) => {
+            console.log("Tickets actualizados (Usuario)");
+            state.tickets = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            if (state.currentView === 'user') {
+                updateUserUI();
+            }
+        }, (error) => console.error("Error cargando tickets (usuario):", error));
+    }
+
+    function loadAllUsers() {
+        if (state.listeners.users) state.listeners.users();
+        
+        const q = dbFunctions.query(dbFunctions.collection(firebaseDb, "users"));
+        state.listeners.users = dbFunctions.onSnapshot(q, (querySnapshot) => {
+            console.log("Usuarios actualizados (Agente)");
+            state.users = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            if (state.currentView === 'agent' && state.currentAgentTab === 'users') {
+                updateAgentUsersTab();
+            }
+        }, (error) => console.error("Error cargando usuarios:", error));
+    }
+    
+    function loadComments(ticketId) {
+        detachCommentListener(ticketId);
+
+        const commentsRef = dbFunctions.collection(firebaseDb, "tickets", ticketId, "comments");
+        const q = dbFunctions.query(commentsRef);
+        
+        state.listeners.comments[ticketId] = dbFunctions.onSnapshot(q, (querySnapshot) => {
+            console.log(`Comentarios actualizados para ticket ${ticketId}`);
+            state.comments[ticketId] = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            const commentsListEl = document.getElementById('comments-list');
+            if (commentsListEl) {
+                commentsListEl.innerHTML = state.comments[ticketId]
+                    .sort((a, b) => {
+                        const dateA = a.createdAt ? a.createdAt.toDate() : new Date();
+                        const dateB = b.createdAt ? b.createdAt.toDate() : new Date();
+                        return dateA - dateB;
+                    })
+                    .map(c => `
+                    <div class="p-3 rounded-md ${c.autorId === state.currentUser.uid ? "bg-[var(--color-border)]" : "bg-[var(--color-surface)]"}">
+                        <p class="whitespace-pre-wrap">${c.mensaje}</p>
+                        <p class="text-xs text-right mt-1 text-[var(--color-text-secondary)]">
+                            ${c.autorNombre} - ${c.createdAt ? c.createdAt.toDate().toLocaleString() : 'Enviando...'}
+                        </p>
+                    </div>`).join("");
+            }
+        }, (error) => console.error(`Error cargando comentarios para ${ticketId}:`, error));
+    }
+    
+    function detachCommentListener(ticketId) {
+        if (state.listeners.comments[ticketId]) {
+            state.listeners.comments[ticketId]();
+            delete state.listeners.comments[ticketId];
+            console.log(`Listener de comentarios detenido para ${ticketId}`);
+        }
+    }
+
+    </script>
+</body>
+</html>
